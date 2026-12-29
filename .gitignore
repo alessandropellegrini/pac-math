@@ -1,0 +1,22 @@
+# Build outputs
+build/
+dist/
+*.elf
+*.dol
+*.gba
+*.map
+*.o
+*.d
+
+# Packaged binary & runtime save files
+apps/pacman_math/boot.dol
+apps/pacman_math/save.dat
+save.dat
+web/pacman.js
+web/pacman.wasm
+web/pacmath_standalone.html
+
+# OS / Python
+.DS_Store
+__pycache__/
+*.pyc

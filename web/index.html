@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Pac-Math — WebAssembly</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at top, #10163a 0%, #04040e 70%);
+      color: #e6e6ff;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      padding: 12px;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    canvas#canvas {
+      width: min(94vw, 960px);
+      height: auto;
+      aspect-ratio: 4 / 3;
+      background: #04040e;
+      border: 3px solid #2121ff;
+      border-radius: 12px;
+      box-shadow: 0 0 40px rgba(33, 33, 255, 0.45), inset 0 0 24px rgba(0, 0, 0, 0.6);
+      touch-action: none;
+    }
+    .legend {
+      margin-top: 12px;
+      font-size: 13px;
+      color: #aab2d8;
+      text-align: center;
+      line-height: 1.6;
+    }
+    .legend strong { color: #ffe000; }
+    .legend .p2 { color: #4cff50; }
+    .copyright {
+      margin-top: 8px;
+      font-size: 11px;
+      color: #7882ad;
+      text-align: center;
+      line-height: 1.3;
+      flex-shrink: 0;
+    }
+    .copyright a {
+      color: #9aa8e8;
+      text-decoration: none;
+    }
+    .copyright a:hover {
+      color: #ffe000;
+      text-decoration: underline;
+    }
+
+    /* Virtual mobile controls (hidden on desktop, auto-shown on touch devices) */
+    .touch-controls {
+      display: none;
+      width: min(96vw, 420px);
+      margin-top: 2px;
+      padding: 0 10px;
+      flex-direction: row-reverse; /* Default: D-pad on right, actions on left */
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+      touch-action: none;
+    }
+    body.controls-left .touch-controls {
+      flex-direction: row; /* Left-handed: D-pad on left, actions on right */
+    }
+    .dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 44px);
+      grid-template-rows: repeat(3, 44px);
+      gap: 4px;
+      touch-action: none;
+    }
+    .dpad-btn {
+      background: rgba(24, 34, 96, 0.85);
+      border: 2px solid #4864ff;
+      border-radius: 10px;
+      color: #ffe000;
+      font-size: 18px;
+      font-weight: bold;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 10px rgba(72, 100, 255, 0.32);
+      touch-action: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .dpad-btn.active, .dpad-btn:active {
+      background: rgba(72, 100, 255, 0.9);
+      color: #ffffff;
+      transform: scale(0.95);
+    }
+    .dpad-up    { grid-column: 2; grid-row: 1; }
+    .dpad-left  { grid-column: 1; grid-row: 2; }
+    .dpad-right { grid-column: 3; grid-row: 2; }
+    .dpad-down  { grid-column: 2; grid-row: 3; }
+
+    .dpad-p2 { display: none; }
+
+    /* 2-Player distinct colors: P1 Yellow (left), P2 Lime-Green (right) */
+    body.mode-2p .dpad-p1 .dpad-btn {
+      background: rgba(70, 58, 8, 0.85);
+      border-color: #ffe000;
+      color: #ffe000;
+      box-shadow: 0 0 10px rgba(255, 224, 0, 0.3);
+    }
+    body.mode-2p .dpad-p1 .dpad-btn.active,
+    body.mode-2p .dpad-p1 .dpad-btn:active {
+      background: rgba(210, 180, 0, 0.92);
+      color: #04040e;
+    }
+    body.mode-2p .dpad-p2 .dpad-btn {
+      background: rgba(12, 68, 22, 0.85);
+      border-color: #4cff50;
+      color: #4cff50;
+      box-shadow: 0 0 10px rgba(76, 255, 80, 0.3);
+    }
+    body.mode-2p .dpad-p2 .dpad-btn.active,
+    body.mode-2p .dpad-p2 .dpad-btn:active {
+      background: rgba(60, 210, 70, 0.92);
+      color: #04040e;
+    }
+
+    /* 2-Player portrait layout: P1 (left) | START/PAUSE | P2 (right) */
+    body.mode-2p {
+      --dpad-btn: clamp(28px, 10.2vw, 42px);
+      --dpad-gap: clamp(2px, 0.8vw, 4px);
+    }
+    body.mode-2p .touch-controls,
+    body.mode-2p.controls-left .touch-controls {
+      flex-direction: row;
+      width: 100%;
+      max-width: 480px;
+      padding: 0 4px;
+      gap: 4px;
+    }
+    body.mode-2p .dpad-p1 { order: 1; flex-shrink: 0; }
+    body.mode-2p .action-btns { order: 2; flex-shrink: 0; }
+    body.mode-2p .dpad-p2 { display: grid; order: 3; flex-shrink: 0; }
+    body.mode-2p .dpad {
+      grid-template-columns: repeat(3, var(--dpad-btn));
+      grid-template-rows: repeat(3, var(--dpad-btn));
+      gap: var(--dpad-gap);
+      flex-shrink: 0;
+    }
+    body.mode-2p .dpad-btn {
+      font-size: clamp(13px, 4vw, 17px);
+      border-radius: clamp(7px, 2vw, 10px);
+    }
+    body.mode-2p .act-btn {
+      min-width: clamp(48px, 16vw, 72px);
+      height: clamp(30px, 8.5vw, 38px);
+      padding: 0 6px;
+      font-size: clamp(9px, 2.7vw, 11px);
+      letter-spacing: 0.04em;
+    }
+    body.mode-2p .act-swap { display: none; }
+    body.mode-2p canvas#canvas {
+      max-height: calc(100dvh - 3 * var(--dpad-btn) - 2 * var(--dpad-gap) - 20px);
+    }
+
+    .action-btns {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      touch-action: none;
+    }
+    .act-btn {
+      min-width: 90px;
+      height: 40px;
+      padding: 0 14px;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: bold;
+      letter-spacing: 0.08em;
+      touch-action: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .act-swap {
+      height: 30px;
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      background: rgba(24, 34, 72, 0.85);
+      border: 1.5px solid #6b7fc9;
+      color: #cfd8ff;
+    }
+    .act-swap:active {
+      background: rgba(64, 84, 150, 0.95);
+      color: #ffffff;
+      transform: scale(0.95);
+    }
+    .act-start {
+      background: rgba(24, 96, 48, 0.88);
+      border: 2px solid #50ff78;
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(80, 255, 120, 0.32);
+    }
+    .act-start:active {
+      background: rgba(60, 180, 90, 0.95);
+      transform: scale(0.95);
+    }
+    .act-pause {
+      background: rgba(76, 56, 16, 0.88);
+      border: 2px solid #ffe000;
+      color: #ffe000;
+      box-shadow: 0 0 10px rgba(255, 224, 0, 0.25);
+    }
+    .act-pause:active {
+      background: rgba(160, 120, 20, 0.95);
+      color: #ffffff;
+      transform: scale(0.95);
+    }
+
+    @media (pointer: coarse) {
+      body {
+        height: 100dvh;
+        min-height: 100dvh;
+        overflow: hidden;
+        padding: 6px 4px max(8px, env(safe-area-inset-bottom));
+        justify-content: space-between;
+        gap: 6px;
+      }
+      canvas#canvas {
+        width: auto;
+        height: auto;
+        max-width: calc(100vw - 8px);
+        max-height: calc(100dvh - 158px);
+        border-width: 2px;
+        border-radius: 10px;
+      }
+      .touch-controls { display: flex; }
+      .legend { display: none; }
+      .copyright { margin-top: 0; font-size: 10px; }
+    }
+    body.touch-active {
+      height: 100dvh;
+      min-height: 100dvh;
+      overflow: hidden;
+      padding: 6px 4px max(8px, env(safe-area-inset-bottom));
+      justify-content: space-between;
+      gap: 6px;
+    }
+    body.touch-active canvas#canvas {
+      width: auto;
+      height: auto;
+      max-width: calc(100vw - 8px);
+      max-height: calc(100dvh - 158px);
+      border-width: 2px;
+      border-radius: 10px;
+    }
+    body.touch-active .touch-controls { display: flex; }
+    body.touch-active .legend { display: none; }
+    body.touch-active .copyright { margin-top: 0; font-size: 10px; }
+
+    /* Handheld landscape layout: default Action buttons | Canvas | D-pad (right-handed) */
+    @media (pointer: coarse) and (orientation: landscape) {
+      body {
+        flex-direction: row;
+        justify-content: center;
+        align-items: center;
+        gap: 12px;
+        padding: 6px 10px;
+      }
+      .touch-controls { display: contents; }
+      .action-btns { order: 1; flex-shrink: 0; }
+      canvas#canvas {
+        order: 2;
+        height: calc(100dvh - 12px);
+        width: auto;
+        max-height: calc(100dvh - 12px);
+        max-width: calc(100vw - 260px);
+      }
+      .dpad { order: 3; flex-shrink: 0; }
+      body.controls-left .dpad { order: 1; }
+      body.controls-left .action-btns { order: 3; }
+
+      body.mode-2p {
+        --dpad-btn: clamp(26px, min(6vw, 10.5dvh), 42px);
+        --dpad-gap: 3px;
+        gap: 8px;
+        padding: 6px 8px;
+      }
+      body.mode-2p .dpad-p1,
+      body.mode-2p.controls-left .dpad-p1 { order: 1; }
+      body.mode-2p canvas#canvas {
+        width: 100%;
+        height: auto;
+        min-width: 0;
+        flex-shrink: 1;
+        max-height: calc(100dvh - 12px);
+        max-width: min(calc((100dvh - 12px) * 4 / 3), calc(100vw - 6 * var(--dpad-btn) - 4 * var(--dpad-gap) - 44px));
+      }
+      body.mode-2p .dpad-p2,
+      body.mode-2p.controls-left .dpad-p2 { display: grid; order: 3; }
+      body.mode-2p .action-btns,
+      body.mode-2p.controls-left .action-btns {
+        position: fixed;
+        top: 8px;
+        left: 8px;
+        flex-direction: row;
+        gap: 6px;
+        z-index: 10;
+      }
+      body.mode-2p .act-btn {
+        min-width: 54px;
+        height: 28px;
+        font-size: 10px;
+        padding: 0 8px;
+      }
+      .copyright {
+        position: fixed;
+        bottom: 2px;
+        left: 50%;
+        transform: translateX(-50%);
+        font-size: 9px;
+        white-space: nowrap;
+        opacity: 0.75;
+        pointer-events: auto;
+      }
+    }
+    @media (orientation: landscape) {
+      body.touch-active {
+        flex-direction: row;
+        justify-content: center;
+        align-items: center;
+        gap: 12px;
+        padding: 6px 10px;
+      }
+      body.touch-active .touch-controls { display: contents; }
+      body.touch-active .action-btns { order: 1; flex-shrink: 0; }
+      body.touch-active canvas#canvas {
+        order: 2;
+        height: calc(100dvh - 12px);
+        width: auto;
+        max-height: calc(100dvh - 12px);
+        max-width: calc(100vw - 260px);
+      }
+      body.touch-active .dpad { order: 3; flex-shrink: 0; }
+      body.touch-active.controls-left .dpad { order: 1; }
+      body.touch-active.controls-left .action-btns { order: 3; }
+
+      body.touch-active.mode-2p {
+        --dpad-btn: clamp(26px, min(6vw, 10.5dvh), 42px);
+        --dpad-gap: 3px;
+        gap: 8px;
+        padding: 6px 8px;
+      }
+      body.touch-active.mode-2p .dpad-p1,
+      body.touch-active.mode-2p.controls-left .dpad-p1 { order: 1; }
+      body.touch-active.mode-2p canvas#canvas {
+        width: 100%;
+        height: auto;
+        min-width: 0;
+        flex-shrink: 1;
+        max-height: calc(100dvh - 12px);
+        max-width: min(calc((100dvh - 12px) * 4 / 3), calc(100vw - 6 * var(--dpad-btn) - 4 * var(--dpad-gap) - 44px));
+      }
+      body.touch-active.mode-2p .dpad-p2,
+      body.touch-active.mode-2p.controls-left .dpad-p2 { display: grid; order: 3; }
+      body.touch-active.mode-2p .action-btns,
+      body.touch-active.mode-2p.controls-left .action-btns {
+        position: fixed;
+        top: 8px;
+        left: 8px;
+        flex-direction: row;
+        gap: 6px;
+        z-index: 10;
+      }
+      body.touch-active.mode-2p .act-btn {
+        min-width: 54px;
+        height: 28px;
+        font-size: 10px;
+        padding: 0 8px;
+      }
+      body.touch-active .copyright {
+        position: fixed;
+        bottom: 2px;
+        left: 50%;
+        transform: translateX(-50%);
+        font-size: 9px;
+        white-space: nowrap;
+        opacity: 0.75;
+        pointer-events: auto;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" width="1280" height="960"></canvas>
+
+  <div class="legend">
+    <strong>P1:</strong> Arrow keys &nbsp;|&nbsp;
+    <strong class="p2">P2:</strong> WASD (also works for P1 in 1P mode) &nbsp;|&nbsp;
+    <strong>Start:</strong> Enter / Space &nbsp;|&nbsp;
+    <strong>Pause:</strong> P / Esc
+  </div>
+
+  <div class="touch-controls" id="touchControls">
+    <div class="dpad dpad-p1" aria-label="Player 1 controls">
+      <button type="button" class="dpad-btn dpad-up"    data-player="0" data-dir="1" aria-label="P1 Up">▲</button>
+      <button type="button" class="dpad-btn dpad-left"  data-player="0" data-dir="3" aria-label="P1 Left">◀</button>
+      <button type="button" class="dpad-btn dpad-right" data-player="0" data-dir="4" aria-label="P1 Right">▶</button>
+      <button type="button" class="dpad-btn dpad-down"  data-player="0" data-dir="2" aria-label="P1 Down">▼</button>
+    </div>
+    <div class="action-btns">
+      <button type="button" class="act-btn act-start" id="btnStart">START</button>
+      <button type="button" class="act-btn act-pause" id="btnPause">PAUSE</button>
+      <button type="button" class="act-btn act-swap" id="btnSwap" aria-label="Switch controls left or right">⇄ L/R</button>
+    </div>
+    <div class="dpad dpad-p2" aria-label="Player 2 controls">
+      <button type="button" class="dpad-btn dpad-up"    data-player="1" data-dir="1" aria-label="P2 Up">▲</button>
+      <button type="button" class="dpad-btn dpad-left"  data-player="1" data-dir="3" aria-label="P2 Left">◀</button>
+      <button type="button" class="dpad-btn dpad-right" data-player="1" data-dir="4" aria-label="P2 Right">▶</button>
+      <button type="button" class="dpad-btn dpad-down"  data-player="1" data-dir="2" aria-label="P2 Down">▼</button>
+    </div>
+  </div>
+
+  <footer class="copyright">
+    &copy; 2026 Alessandro Pellegrini &middot;
+    <a href="https://github.com/alessandropellegrini/pac-math" target="_blank" rel="noopener noreferrer">github.com/alessandropellegrini/pac-math</a>
+  </footer>
+
+  <script>
+    (function () {
+      function unlockAudio() {
+        try {
+          var ctx = window._pacmathAudioCtx;
+          if (!ctx) {
+            var AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return;
+            ctx = new AC();
+            window._pacmathAudioCtx = ctx;
+          }
+          if (ctx.state === "suspended") ctx.resume();
+        } catch (e) {}
+      }
+
+      window.addEventListener("touchstart", function () {
+        document.body.classList.add("touch-active");
+        unlockAudio();
+      }, { passive: true, once: true });
+      window.addEventListener("pointerdown", unlockAudio, { passive: true });
+
+      /* On-screen D-Pad(s) */
+      var btns = document.querySelectorAll(".dpad-btn");
+      for (var i = 0; i < btns.length; ++i) {
+        (function (btn) {
+          var player = parseInt(btn.getAttribute("data-player") || "0", 10);
+          var dir = parseInt(btn.getAttribute("data-dir"), 10);
+          function press(e) {
+            e.preventDefault();
+            unlockAudio();
+            btn.classList.add("active");
+            if (window.Module && Module._wasm_touch_dir) {
+              Module._wasm_touch_dir(player, dir, 1);
+            }
+          }
+          function release(e) {
+            e.preventDefault();
+            btn.classList.remove("active");
+            if (window.Module && Module._wasm_touch_dir) {
+              Module._wasm_touch_dir(player, dir, 0);
+            }
+          }
+          btn.addEventListener("pointerdown", press);
+          btn.addEventListener("pointerup", release);
+          btn.addEventListener("pointercancel", release);
+          btn.addEventListener("pointerleave", release);
+        })(btns[i]);
+      }
+
+      document.getElementById("btnStart").addEventListener("pointerdown", function (e) {
+        e.preventDefault();
+        unlockAudio();
+        if (window.Module && Module._wasm_touch_confirm) {
+          Module._wasm_touch_confirm();
+        }
+      });
+
+      document.getElementById("btnPause").addEventListener("pointerdown", function (e) {
+        e.preventDefault();
+        unlockAudio();
+        if (window.Module && Module._wasm_touch_pause) {
+          Module._wasm_touch_pause();
+        }
+      });
+
+      /* Left / Right handedness toggle (default: D-pad on right) */
+      try {
+        if (localStorage.getItem("pacmath_controls_side") === "left") {
+          document.body.classList.add("controls-left");
+        }
+      } catch (e) {}
+
+      document.getElementById("btnSwap").addEventListener("pointerdown", function (e) {
+        e.preventDefault();
+        var isLeft = document.body.classList.toggle("controls-left");
+        try {
+          localStorage.setItem("pacmath_controls_side", isLeft ? "left" : "right");
+        } catch (err) {}
+      });
+
+      /* Canvas swipe gestures + tap-to-start */
+      var canvas = document.getElementById("canvas");
+      var sx = 0, sy = 0, moved = false, touching = false;
+      var SWIPE_MIN = 24;
+      var TAP_MAX = 12;
+
+      canvas.addEventListener("touchstart", function (e) {
+        if (document.body.classList.contains("mode-2p")) return;
+        if (!e.touches.length) return;
+        e.preventDefault();
+        unlockAudio();
+        sx = e.touches[0].clientX;
+        sy = e.touches[0].clientY;
+        moved = false;
+        touching = true;
+      }, { passive: false });
+
+      canvas.addEventListener("touchmove", function (e) {
+        if (document.body.classList.contains("mode-2p")) return;
+        if (!touching || !e.touches.length) return;
+        e.preventDefault();
+        var dx = e.touches[0].clientX - sx;
+        var dy = e.touches[0].clientY - sy;
+        if (Math.abs(dx) >= SWIPE_MIN || Math.abs(dy) >= SWIPE_MIN) {
+          var dir = 0;
+          if (Math.abs(dx) >= Math.abs(dy)) {
+            dir = dx > 0 ? 4 : 3; /* RIGHT / LEFT */
+          } else {
+            dir = dy > 0 ? 2 : 1; /* DOWN / UP */
+          }
+          if (window.Module && Module._wasm_touch_swipe) {
+            Module._wasm_touch_swipe(dir);
+          }
+          sx = e.touches[0].clientX;
+          sy = e.touches[0].clientY;
+          moved = true;
+        }
+      }, { passive: false });
+
+      canvas.addEventListener("touchend", function (e) {
+        if (document.body.classList.contains("mode-2p")) return;
+        if (!touching) return;
+        touching = false;
+        if (!moved && e.changedTouches.length) {
+          var dx = e.changedTouches[0].clientX - sx;
+          var dy = e.changedTouches[0].clientY - sy;
+          if (Math.hypot(dx, dy) < TAP_MAX && window.Module && Module._wasm_touch_confirm) {
+            Module._wasm_touch_confirm();
+          }
+        }
+      }, { passive: true });
+
+      canvas.addEventListener("touchcancel", function () {
+        touching = false;
+      }, { passive: true });
+    })();
+  </script>
+  <script src="pacman.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<app version="1">
+  <name>Pac-Math</name>
+  <coder>Pac-Math</coder>
+  <version>1.0</version>
+  <release_date>202612280000</release_date>
+  <short_description>Arcade Pac-Man for Multiplication Tables</short_description>
+  <long_description>Classic arcade-style Pac-Man designed to help kids practice multiplication tables on the Nintendo Wii.
+
+A random multiplication appears at the top of the screen while four numbers spawn in the maze. Eat the right product for +500 points and edible ghosts! Eat a wrong number for -200 points, the right answer hint, and faster ghosts for 8 seconds.
+
+Controls:
+- Nunchuk attached: analog stick or vertical Wiimote D-pad (A/Z/C confirm)
+- Wiimote alone: sideways NES-style D-pad (2/A confirm)
+- Classic Controller and GameCube controller also supported
+- Plus / Start: Pause
+- Home: Exit to Homebrew Channel</long_description>
+</app>
