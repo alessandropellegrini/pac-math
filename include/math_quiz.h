@@ -9,6 +9,7 @@
 typedef enum {
     TABLE_MODE_2_TO_10 = 0,
     TABLE_MODE_1_TO_12,
+    TABLE_MODE_ALL_OPS,
     TABLE_MODE_SINGLE_2,
     TABLE_MODE_SINGLE_3,
     TABLE_MODE_SINGLE_4,
@@ -25,6 +26,13 @@ typedef enum {
 } TableMode;
 
 typedef enum {
+    MATH_OP_MUL = 0,
+    MATH_OP_ADD,
+    MATH_OP_SUB,
+    MATH_OP_DIV
+} MathOp;
+
+typedef enum {
     QUIZ_NONE = 0,
     QUIZ_HIT_CORRECT,
     QUIZ_HIT_WRONG
@@ -39,6 +47,7 @@ typedef struct {
 
 typedef struct {
     bool active;
+    MathOp op;
     int a;
     int b;
     int correct_answer;
@@ -48,11 +57,13 @@ typedef struct {
     float feedback_timer;   /* Remaining time for NICE!/OOPS! banner */
     bool feedback_positive;
     char feedback_text[32];
+    MathOp last_op;
     int last_a;
     int last_b;
     uint32_t rng_state;
 } MathQuiz;
 
+char math_quiz_op_char(MathOp op);
 const char *math_quiz_mode_label(TableMode mode);
 void math_quiz_init(MathQuiz *quiz, uint32_t seed);
 void math_quiz_reset_timers(MathQuiz *quiz, float initial_delay);

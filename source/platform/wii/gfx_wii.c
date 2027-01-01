@@ -538,7 +538,8 @@ static void draw_hud(const GameState *game, const MultiInput *input) {
     if (game->quiz.active) {
         draw_rect(banner_x, 32, banner_w, 34, rgba(16, 26, 84, 255));
         draw_rect_outline(banner_x, 32, banner_w, 34, 2.0f, yellow);
-        snprintf(buf, sizeof(buf), "%d X %d = ?", game->quiz.a, game->quiz.b);
+        snprintf(buf, sizeof(buf), "%d %c %d = ?",
+                 game->quiz.a, math_quiz_op_char(game->quiz.op), game->quiz.b);
         draw_text_centered(buf, SCREEN_W * 0.5f, 39, 2.2f, yellow);
 
         float frac = game->quiz.timer / QUIZ_TIMEOUT;

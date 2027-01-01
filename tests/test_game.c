@@ -251,6 +251,10 @@ static void test_table_mode_cycling(void) {
     assert(game.table_mode == TABLE_MODE_2_TO_10);
     game_cycle_table_mode(&game, +1);
     assert(game.table_mode == TABLE_MODE_1_TO_12);
+    game_cycle_table_mode(&game, +1);
+    assert(game.table_mode == TABLE_MODE_ALL_OPS);
+    game_cycle_table_mode(&game, +1);
+    assert(game.table_mode == TABLE_MODE_SINGLE_2);
 
     printf("[PASS] test_table_mode_cycling\n");
 }
@@ -621,9 +625,112 @@ static void test_quiz_expire_penalty(void) {
     printf("[PASS] test_quiz_expire_penalty\n");
 }
 
+static void test_all_ops_mode(void) {
+    Maze maze;
+    maze_reset(&maze);
+
+    MathQuiz quiz;
+    math_quiz_init(&quiz, 0xA1109500u);
+
+    assert(strcmp(math_quiz_mode_label(TABLE_MODE_ALL_OPS), "ALL 4 OPS") == 0);
+
+    const int pac_c[1] = { 14 };
+    const int pac_r[1] = { 23 };
+    int op_counts[4] = { 0, 0, 0, 0 };
+
+    for (int iter = 0; iter < 200; ++iter) {
+        MathOp prev_op = quiz.last_op;
+        int prev_a = quiz.last_a;
+        int prev_b = quiz.last_b;
+
+        assert(math_quiz_generate(&quiz, &maze, TABLE_MODE_ALL_OPS, pac_c, pac_r, 1));
+        assert(quiz.active);
+        assert(quiz.op >= MATH_OP_MUL && quiz.op <= MATH_OP_DIV);
+        op_counts[quiz.op]++;
+
+        if (prev_a >= 0 && quiz.op == prev_op) {
+            bool commutative = (quiz.op == MATH_OP_ADD || quiz.op == MATH_OP_MUL);
+            assert(!(quiz.a == prev_a && quiz.b == prev_b));
+            if (commutative) {
+                assert(!(quiz.a == prev_b && quiz.b == prev_a));
+            }
+        }
+
+        assert(quiz.correct_answer > 0);
+        if (quiz.op == MATH_OP_ADD) {
+            assert(quiz.a >= 2 && quiz.a <= 49);
+            assert(quiz.b >= 2 && quiz.b <= 50);
+            assert(quiz.correct_answer == quiz.a + quiz.b);
+        } else if (quiz.op == MATH_OP_SUB) {
+            assert(quiz.a >= 4 && quiz.a <= 99);
+            assert(quiz.b >= 2 && quiz.b <= quiz.a - 1);
+            assert(quiz.correct_answer == quiz.a - quiz.b);
+        } else if (quiz.op == MATH_OP_MUL) {
+            assert(quiz.a >= 2 && quiz.a <= 10);
+            assert(quiz.b >= 2 && quiz.b <= 10);
+            assert(quiz.correct_answer == quiz.a * quiz.b);
+        } else if (quiz.op == MATH_OP_DIV) {
+            assert(quiz.b >= 2 && quiz.b <= 10);
+            assert(quiz.a % quiz.b == 0);
+            int q = quiz.a / quiz.b;
+            assert(q >= 2 && q <= 10);
+            assert(quiz.correct_answer == q);
+        }
+
+        int correct_count = 0;
+        for (int i = 0; i < QUIZ_CHOICES; ++i) {
+            const QuizChoice *c = &quiz.choices[i];
+            assert(c->value > 0);
+            if (c->is_correct) {
+                assert(c->value == quiz.correct_answer);
+                correct_count++;
+            }
+            assert(maze_can_enter(&maze, c->col, c->row, false, false));
+            assert(!maze_is_in_house(c->col, c->row));
+            int dist = abs(c->col - 14) + abs(c->row - 23);
+            assert(dist >= QUIZ_MIN_DIST_FROM_PACMAN);
+
+            for (int j = i + 1; j < QUIZ_CHOICES; ++j) {
+                assert(c->value != quiz.choices[j].value);
+                assert(!(c->col == quiz.choices[j].col && c->row == quiz.choices[j].row));
+            }
+        }
+        assert(correct_count == 1);
+    }
+
+    for (int i = 0; i < 4; ++i) {
+        assert(op_counts[i] > 0);
+    }
+
+    /* Verify wrong-hit feedback text formats operator via math_quiz_op_char */
+    for (int op_target = 0; op_target < 4; ++op_target) {
+        for (int tries = 0; tries < 100; ++tries) {
+            assert(math_quiz_generate(&quiz, &maze, TABLE_MODE_ALL_OPS, pac_c, pac_r, 1));
+            if ((int)quiz.op == op_target) break;
+        }
+        assert((int)quiz.op == op_target);
+        int wrong_idx = 0;
+        while (quiz.choices[wrong_idx].is_correct) wrong_idx++;
+        char expected[32];
+        snprintf(expected, sizeof(expected), "OOPS! %d%c%d=%d",
+                 quiz.a, math_quiz_op_char(quiz.op), quiz.b, quiz.correct_answer);
+        QuizHitResult res = math_quiz_check_hit(&quiz,
+                                                quiz.choices[wrong_idx].col,
+                                                quiz.choices[wrong_idx].row,
+                                                0, 1);
+        assert(res == QUIZ_HIT_WRONG);
+        assert(strcmp(quiz.feedback_text, expected) == 0);
+    }
+
+    printf("[PASS] test_all_ops_mode (mul=%d add=%d sub=%d div=%d)\n",
+           op_counts[MATH_OP_MUL], op_counts[MATH_OP_ADD],
+           op_counts[MATH_OP_SUB], op_counts[MATH_OP_DIV]);
+}
+
 int main(void) {
     test_maze_integrity();
     test_quiz_generation_modes();
+    test_all_ops_mode();
     test_bonus_flow();
     test_malus_flow();
     test_quiz_expire_penalty();

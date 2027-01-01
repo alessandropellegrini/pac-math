@@ -418,7 +418,8 @@ static void draw_hud(const GameState *game) {
     float banner_w = 264.0f;
     if (game->quiz.active) {
         draw_round_box(banner_x, 30, banner_w, 36, 7.0f, rgba(14, 24, 82, 245), yellow, 2.0f, 8);
-        snprintf(buf, sizeof(buf), "%d x %d = ?", game->quiz.a, game->quiz.b);
+        snprintf(buf, sizeof(buf), "%d %c %d = ?",
+                 game->quiz.a, math_quiz_op_char(game->quiz.op), game->quiz.b);
         draw_text_centered(buf, SCREEN_W * 0.5f, 36, 20.0f, yellow, 6);
         float frac = game->quiz.timer / QUIZ_TIMEOUT;
         if (frac < 0.0f) frac = 0.0f;
@@ -668,7 +669,8 @@ static void draw_hud_portrait(const GameState *game) {
     float banner_w = 264.0f;
     if (game->quiz.active) {
         draw_round_box(banner_x, 40, banner_w, 34, 7.0f, rgba(14, 24, 82, 245), yellow, 2.0f, 7);
-        snprintf(buf, sizeof(buf), "%d x %d = ?", game->quiz.a, game->quiz.b);
+        snprintf(buf, sizeof(buf), "%d %c %d = ?",
+                 game->quiz.a, math_quiz_op_char(game->quiz.op), game->quiz.b);
         draw_text_centered(buf, 180.0f, 45, 18.0f, yellow, 5);
         float frac = game->quiz.timer / QUIZ_TIMEOUT;
         if (frac < 0.0f) frac = 0.0f;

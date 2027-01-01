@@ -17,10 +17,21 @@ static int quiz_rand_range(MathQuiz *quiz, int lo, int hi) {
     return lo + (int)(quiz_rng(quiz) % (uint32_t)(hi - lo + 1));
 }
 
+char math_quiz_op_char(MathOp op) {
+    switch (op) {
+        case MATH_OP_ADD: return '+';
+        case MATH_OP_SUB: return '-';
+        case MATH_OP_DIV: return '/';
+        case MATH_OP_MUL:
+        default:          return 'x';
+    }
+}
+
 const char *math_quiz_mode_label(TableMode mode) {
     switch (mode) {
         case TABLE_MODE_2_TO_10:   return "ALL 2-10";
         case TABLE_MODE_1_TO_12:   return "ALL 1-12";
+        case TABLE_MODE_ALL_OPS:   return "ALL 4 OPS";
         case TABLE_MODE_SINGLE_2:  return "TABLE x2";
         case TABLE_MODE_SINGLE_3:  return "TABLE x3";
         case TABLE_MODE_SINGLE_4:  return "TABLE x4";
@@ -39,6 +50,7 @@ const char *math_quiz_mode_label(TableMode mode) {
 
 void math_quiz_init(MathQuiz *quiz, uint32_t seed) {
     quiz->active = false;
+    quiz->op = MATH_OP_MUL;
     quiz->a = 0;
     quiz->b = 0;
     quiz->correct_answer = 0;
@@ -53,6 +65,7 @@ void math_quiz_init(MathQuiz *quiz, uint32_t seed) {
     quiz->feedback_timer = 0.0f;
     quiz->feedback_positive = true;
     quiz->feedback_text[0] = '\0';
+    quiz->last_op = MATH_OP_MUL;
     quiz->last_a = -1;
     quiz->last_b = -1;
     quiz->rng_state = seed ? seed : 0xCAFEBABEu;
@@ -171,52 +184,121 @@ static bool pick_quadrant_tile(MathQuiz *quiz, const Maze *maze, int quad,
 bool math_quiz_generate(MathQuiz *quiz, const Maze *maze, TableMode mode,
                         const int *pac_cols, const int *pac_rows, int num_pac) {
     if (mode == TABLE_MODE_NO_MATH) return false;
-    int a = 2, b = 2;
+    MathOp op = MATH_OP_MUL;
+    int a = 2, b = 2, correct = 4;
     for (int tries = 0; tries < 12; ++tries) {
-        if (mode == TABLE_MODE_2_TO_10) {
-            a = quiz_rand_range(quiz, 2, 10);
-            b = quiz_rand_range(quiz, 2, 10);
-        } else if (mode == TABLE_MODE_1_TO_12) {
-            a = quiz_rand_range(quiz, 1, 12);
-            b = quiz_rand_range(quiz, 1, 12);
-        } else if (mode >= TABLE_MODE_SINGLE_2 && mode <= TABLE_MODE_SINGLE_12) {
-            a = 2 + (int)(mode - TABLE_MODE_SINGLE_2);
-            b = quiz_rand_range(quiz, 1, (a > 10) ? 12 : 10);
-            /* Randomly swap order half the time so kids learn commutativity */
-            if (quiz_rng(quiz) & 1u) {
-                int tmp = a;
-                a = b;
-                b = tmp;
+        if (mode == TABLE_MODE_ALL_OPS) {
+            op = (MathOp)quiz_rand_range(quiz, 0, 3);
+            if (op == MATH_OP_ADD) {
+                a = quiz_rand_range(quiz, 2, 49);
+                b = quiz_rand_range(quiz, 2, 50);
+                correct = a + b;
+            } else if (op == MATH_OP_SUB) {
+                a = quiz_rand_range(quiz, 4, 99);
+                b = quiz_rand_range(quiz, 2, a - 1);
+                correct = a - b;
+            } else if (op == MATH_OP_DIV) {
+                b = quiz_rand_range(quiz, 2, 10);
+                int q = quiz_rand_range(quiz, 2, 10);
+                a = b * q;
+                correct = q;
+            } else {
+                a = quiz_rand_range(quiz, 2, 10);
+                b = quiz_rand_range(quiz, 2, 10);
+                correct = a * b;
             }
+        } else {
+            op = MATH_OP_MUL;
+            if (mode == TABLE_MODE_2_TO_10) {
+                a = quiz_rand_range(quiz, 2, 10);
+                b = quiz_rand_range(quiz, 2, 10);
+            } else if (mode == TABLE_MODE_1_TO_12) {
+                a = quiz_rand_range(quiz, 1, 12);
+                b = quiz_rand_range(quiz, 1, 12);
+            } else if (mode >= TABLE_MODE_SINGLE_2 && mode <= TABLE_MODE_SINGLE_12) {
+                a = 2 + (int)(mode - TABLE_MODE_SINGLE_2);
+                b = quiz_rand_range(quiz, 1, (a > 10) ? 12 : 10);
+                /* Randomly swap order half the time so kids learn commutativity */
+                if (quiz_rng(quiz) & 1u) {
+                    int tmp = a;
+                    a = b;
+                    b = tmp;
+                }
+            }
+            correct = a * b;
         }
-        bool same_pair = (a == quiz->last_a && b == quiz->last_b) ||
-                         (a == quiz->last_b && b == quiz->last_a);
-        if (!same_pair) break;
+        bool same_q = false;
+        if (op == quiz->last_op) {
+            bool commutative = (op == MATH_OP_ADD || op == MATH_OP_MUL);
+            same_q = (a == quiz->last_a && b == quiz->last_b) ||
+                     (commutative && a == quiz->last_b && b == quiz->last_a);
+        }
+        if (!same_q) break;
     }
 
-    int correct = a * b;
     int values[QUIZ_CHOICES];
     values[0] = correct;
     int vcount = 1;
 
     /* Candidate plausible distractors */
-    int pool[] = {
-        (a + 1) * b,
-        (a - 1) * b,
-        a * (b + 1),
-        a * (b - 1),
-        correct + 10,
-        correct - 10,
-        correct + 2,
-        correct - 2,
-        correct + 1,
-        correct - 1,
-        correct + 3,
-        correct - 3,
-        correct + 5,
-        correct - 5
-    };
-    int pool_len = (int)(sizeof(pool) / sizeof(pool[0]));
+    int pool[14];
+    int pool_len = 0;
+    if (op == MATH_OP_ADD) {
+        int add_pool[] = {
+            correct + 10, correct - 10,
+            correct + 1,  correct - 1,
+            correct + 2,  correct - 2,
+            correct + 5,  correct - 5,
+            correct + 3,  correct - 3,
+            correct + 9,  correct - 9,
+            correct + 11, correct - 11
+        };
+        pool_len = (int)(sizeof(add_pool) / sizeof(add_pool[0]));
+        for (int i = 0; i < pool_len; ++i) pool[i] = add_pool[i];
+    } else if (op == MATH_OP_SUB) {
+        int sub_pool[] = {
+            correct + 10, correct - 10,
+            correct + 1,  correct - 1,
+            correct + 2,  correct - 2,
+            correct + 5,  correct - 5,
+            correct + 3,  correct - 3,
+            correct + 9,  correct - 9,
+            correct + 4,  correct - 4
+        };
+        pool_len = (int)(sizeof(sub_pool) / sizeof(sub_pool[0]));
+        for (int i = 0; i < pool_len; ++i) pool[i] = sub_pool[i];
+    } else if (op == MATH_OP_DIV) {
+        int div_pool[] = {
+            correct + 1, correct - 1,
+            correct + 2, correct - 2,
+            correct + 3, correct - 3,
+            correct + 4, correct - 4,
+            b,
+            correct + 5,
+            correct * 2
+        };
+        pool_len = (int)(sizeof(div_pool) / sizeof(div_pool[0]));
+        for (int i = 0; i < pool_len; ++i) pool[i] = div_pool[i];
+    } else {
+        int mul_pool[] = {
+            (a + 1) * b,
+            (a - 1) * b,
+            a * (b + 1),
+            a * (b - 1),
+            correct + 10,
+            correct - 10,
+            correct + 2,
+            correct - 2,
+            correct + 1,
+            correct - 1,
+            correct + 3,
+            correct - 3,
+            correct + 5,
+            correct - 5
+        };
+        pool_len = (int)(sizeof(mul_pool) / sizeof(mul_pool[0]));
+        for (int i = 0; i < pool_len; ++i) pool[i] = mul_pool[i];
+    }
 
     /* Shuffle pool with Fisher-Yates */
     for (int i = pool_len - 1; i > 0; --i) {
@@ -234,7 +316,7 @@ bool math_quiz_generate(MathQuiz *quiz, const Maze *maze, TableMode mode,
     }
 
     /* Deterministic fallback if pool exhausted (e.g. for 1x1=1) */
-    for (int cand = 2; vcount < QUIZ_CHOICES; ++cand) {
+    for (int cand = 1; vcount < QUIZ_CHOICES; ++cand) {
         if (!value_in_list(values, vcount, cand)) {
             values[vcount++] = cand;
         }
@@ -261,8 +343,10 @@ bool math_quiz_generate(MathQuiz *quiz, const Maze *maze, TableMode mode,
     }
 
     quiz->active = true;
+    quiz->op = op;
     quiz->a = a;
     quiz->b = b;
+    quiz->last_op = op;
     quiz->last_a = a;
     quiz->last_b = b;
     quiz->correct_answer = correct;
@@ -295,10 +379,12 @@ QuizHitResult math_quiz_check_hit(MathQuiz *quiz, int pac_col, int pac_row,
             } else {
                 if (num_players > 1) {
                     snprintf(quiz->feedback_text, sizeof(quiz->feedback_text),
-                             "P%d:%dx%d=%d", player_idx + 1, quiz->a, quiz->b, quiz->correct_answer);
+                             "P%d:%d%c%d=%d", player_idx + 1, quiz->a,
+                             math_quiz_op_char(quiz->op), quiz->b, quiz->correct_answer);
                 } else {
                     snprintf(quiz->feedback_text, sizeof(quiz->feedback_text),
-                             "OOPS! %dx%d=%d", quiz->a, quiz->b, quiz->correct_answer);
+                             "OOPS! %d%c%d=%d", quiz->a,
+                             math_quiz_op_char(quiz->op), quiz->b, quiz->correct_answer);
                 }
                 return QUIZ_HIT_WRONG;
             }
@@ -324,7 +410,8 @@ bool math_quiz_update(MathQuiz *quiz, const Maze *maze, TableMode mode,
             quiz->feedback_timer = 2.0f;
             quiz->feedback_positive = false;
             snprintf(quiz->feedback_text, sizeof(quiz->feedback_text),
-                     "TIME! %dx%d=%d", quiz->a, quiz->b, quiz->correct_answer);
+                     "TIME! %d%c%d=%d", quiz->a,
+                     math_quiz_op_char(quiz->op), quiz->b, quiz->correct_answer);
             return true;
         }
     } else {

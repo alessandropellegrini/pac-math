@@ -50,8 +50,8 @@ enum {
 
 static u16 *g_backbuf = (u16 *)0x0600A000;
 
-/* Tiny 3x5 bitmap glyphs for digits 0-9, 'x', '=', '?' inside 5px maze badges */
-static const uint8_t FONT_3X5[13][5] = {
+/* Tiny 3x5 bitmap glyphs for digits 0-9, 'x', '=', '?', '+', '-', '/' inside 5px maze badges */
+static const uint8_t FONT_3X5[16][5] = {
     /* 0 */ {0x7, 0x5, 0x5, 0x5, 0x7},
     /* 1 */ {0x2, 0x6, 0x2, 0x2, 0x7},
     /* 2 */ {0x7, 0x1, 0x7, 0x4, 0x7},
@@ -64,7 +64,10 @@ static const uint8_t FONT_3X5[13][5] = {
     /* 9 */ {0x7, 0x5, 0x7, 0x1, 0x7},
     /* 10 'x' */ {0x0, 0x5, 0x2, 0x5, 0x0},
     /* 11 '=' */ {0x0, 0x7, 0x0, 0x7, 0x0},
-    /* 12 '?' */ {0x7, 0x1, 0x2, 0x0, 0x2}
+    /* 12 '?' */ {0x7, 0x1, 0x2, 0x0, 0x2},
+    /* 13 '+' */ {0x0, 0x2, 0x7, 0x2, 0x0},
+    /* 14 '-' */ {0x0, 0x0, 0x7, 0x0, 0x0},
+    /* 15 '/' */ {0x1, 0x1, 0x2, 0x4, 0x4}
 };
 
 static inline void put_px(int x, int y, u8 col) {
@@ -170,6 +173,9 @@ static int font3x5_index(char ch) {
     if (ch == 'x' || ch == 'X') return 10;
     if (ch == '=') return 11;
     if (ch == '?') return 12;
+    if (ch == '+') return 13;
+    if (ch == '-') return 14;
+    if (ch == '/') return 15;
     return -1;
 }
 
@@ -196,6 +202,7 @@ static const char *short_mode_label(TableMode mode) {
     switch (mode) {
         case TABLE_MODE_2_TO_10:   return "2-10";
         case TABLE_MODE_1_TO_12:   return "1-12";
+        case TABLE_MODE_ALL_OPS:   return "4 OPS";
         case TABLE_MODE_SINGLE_2:  return "x2";
         case TABLE_MODE_SINGLE_3:  return "x3";
         case TABLE_MODE_SINGLE_4:  return "x4";
@@ -394,7 +401,8 @@ static void draw_hud(const GameState *game) {
     if (game->quiz.active) {
         fill_rect(193, 34, 44, 38, COL_BOX_BG);
         draw_rect_outline(193, 34, 44, 38, COL_YELLOW);
-        snprintf(buf, sizeof(buf), "%dx%d", game->quiz.a, game->quiz.b);
+        snprintf(buf, sizeof(buf), "%d%c%d",
+                 game->quiz.a, math_quiz_op_char(game->quiz.op), game->quiz.b);
         draw_text_centered(buf, 215, 39, 1, COL_YELLOW);
         draw_text_centered("= ?", 215, 50, 1, COL_WHITE);
 
@@ -419,7 +427,9 @@ static void draw_hud(const GameState *game) {
         } else {
             const char *lbl = (strncmp(game->quiz.feedback_text, "TIME!", 5) == 0) ? "TIME!" : "OOPS!";
             draw_text_centered(lbl, 215, 41, 1, COL_RED);
-            snprintf(buf, sizeof(buf), "%dx%d=%d", game->quiz.a, game->quiz.b, game->quiz.correct_answer);
+            snprintf(buf, sizeof(buf), "%d%c%d=%d",
+                     game->quiz.a, math_quiz_op_char(game->quiz.op),
+                     game->quiz.b, game->quiz.correct_answer);
             draw_text_tiny_centered(buf, 215, 55, COL_WHITE);
         }
     } else {

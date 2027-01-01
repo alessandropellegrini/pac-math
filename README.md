@@ -1,8 +1,8 @@
 # Pac-Math
 
-A classic arcade-style **Pac-Man** game for the **Nintendo Wii** (1st edition), **WebAssembly** (browser), and **Game Boy Advance**, designed to help kids practice multiplication tables.
+A classic arcade-style **Pac-Man** game for the **Nintendo Wii** (1st edition), **WebAssembly** (browser), and **Game Boy Advance**, designed to help kids practice multiplication tables and math operations.
 
-Periodically, a random multiplication appears in the top banner and four candidate numbers spawn across the maze: one correct answer and three plausible distractors. Eat the right product to earn a bonus and turn the ghosts edible!
+Periodically, a random multiplication/operation appears in the top banner and four candidate numbers spawn across the maze: one correct answer and three plausible distractors. Eat the right product to earn a bonus and turn the ghosts edible!
 
 ![Pac-Math Icon](apps/pacman_math/icon.png)
 
@@ -13,9 +13,10 @@ Periodically, a random multiplication appears in the top banner and four candida
 ## Features
 
 - **Triple Target**: One C game core compiles natively to Nintendo Wii homebrew (`dist/wii/apps/pacman_math/boot.dol`), WebAssembly (`dist/web/pacman.wasm`), and Game Boy Advance (`dist/gba/pacman.gba`).
-- **Multiplication Modes**:
+- **Game Modes**:
   - `ALL 2-10` *(default)*
   - `ALL 1-12`
+  - `ALL 4 OPS` *(mixed `+`, `-`, `×`, and exact `÷`)*
   - Individual tables: `TABLE x2` through `TABLE x12`
   - `NO MATH` *(classic Pac-Man without quizzes)* — limited to **2 consecutive games**; completing a math game (or clearing a level in math mode) re-enables it.
 - **Bonus & Malus Rules**:
